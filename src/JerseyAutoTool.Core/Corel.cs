@@ -40,8 +40,14 @@ public interface ICorelDraw
     CorelStatus GetStatus();
 
     IReadOnlyList<ShapeInfo> ReadSelection();
-    IReadOnlyList<ShapeInfo> ReadPage();
+    /// <summary>Objek level teratas halaman aktif. deep=false tidak membaca isi Group (jauh lebih cepat).</summary>
+    IReadOnlyList<ShapeInfo> ReadPage(bool deep = false);
+    /// <summary>Objek beserta seluruh isinya; null bila sudah tidak ada.</summary>
     ShapeInfo? Read(int id);
+    /// <summary>Data objek itu sendiri tanpa membaca isi Group.</summary>
+    ShapeInfo? Peek(int id);
+    /// <summary>Id turunan menurut jalur indeks anak (mulai 1).</summary>
+    int Descend(int id, IReadOnlyList<int> path);
     /// <summary>Kontur tertutup objek (rekursif untuk Group). Bitmap/objek tanpa kurva memakai kotaknya.</summary>
     Outline ReadOutline(int id);
 
@@ -53,13 +59,15 @@ public interface ICorelDraw
     void Resize(int id, double width, double height, Pt center);
     void MirrorHorizontal(int id);
     int Group(IReadOnlyList<int> ids, string name);
-    void SendBehind(int id, int frontId);
+    /// <summary>Membongkar Group buatan aplikasi menjadi anggota-anggotanya.</summary>
+    IReadOnlyList<int> UngroupGenerated(int id);
     /// <summary>Hanya objek yang dibuat aplikasi ini yang boleh dihapus; selain itu melempar kesalahan.</summary>
     void DeleteGenerated(int id);
 
     int CreateText(string text, TextStyle style, string name);
     void SetText(int id, string text);
     int CreateFrame(Box box, string name);
+    int CreateCurve(Outline outline, string name);
 
     /// <summary>Memasukkan content ke dalam container (kontur tertutup).</summary>
     void PowerClip(int contentId, int containerId);
@@ -69,6 +77,8 @@ public interface ICorelDraw
 
     /// <summary>Menjalankan beberapa perintah sebagai satu langkah Undo.</summary>
     void Batch(string name, Action action);
+    /// <summary>Membuka dokumen baru, menjalankan action, lalu menutupnya tanpa menyimpan. Dokumen pengguna tidak tersentuh.</summary>
+    void WithTemporaryDocument(Action action);
 }
 
 /// <summary>Nama objek buatan aplikasi. Awalan ini juga menjadi pengaman penghapusan.</summary>

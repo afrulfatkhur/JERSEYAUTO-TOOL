@@ -73,6 +73,8 @@ public sealed class AppSettings
     public LayoutSettings Layout { get; set; } = new();
     public GeneratorSettings Generator { get; set; } = new();
     public Dictionary<string, string> SizeAliases { get; set; } = [];
+    /// <summary>Kata tambahan untuk mengenali potongan pola, mis. "MUKA" → FRONT.</summary>
+    public Dictionary<string, string> RoleAliases { get; set; } = [];
     public JerseyTextSettings JerseyText { get; set; } = new();
     /// <summary>Kosong = otomatis mengikuti versi CorelDRAW yang sedang berjalan.</summary>
     public string PreferredProgId { get; set; } = "";

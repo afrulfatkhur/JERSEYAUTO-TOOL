@@ -5,6 +5,7 @@ public readonly record struct Pt(double X, double Y)
 {
     public static Pt operator +(Pt a, Pt b) => new(a.X + b.X, a.Y + b.Y);
     public static Pt operator -(Pt a, Pt b) => new(a.X - b.X, a.Y - b.Y);
+
 }
 
 public readonly record struct Box(double Left, double Bottom, double Right, double Top)
@@ -45,6 +46,31 @@ public sealed class Outline(IEnumerable<Pt[]> parts)
             double x = q.X - pivot.X, y = q.Y - pivot.Y;
             return new Pt(pivot.X + x * cos - y * sin, pivot.Y + x * sin + y * cos);
         }).ToArray()));
+    }
+
+    /// <summary>True bila kotak berada sepenuhnya di dalam salah satu bagian.</summary>
+    public bool ContainsBox(Box b) => Parts.Any(p => PointInside(p, b.Center) && !p.Where((_, i) => EdgeTouches(p[i], p[(i + 1) % p.Length], b)).Any());
+
+    private static bool PointInside(Pt[] p, Pt q)
+    {
+        bool inside = false;
+        for (int i = 0, j = p.Length - 1; i < p.Length; j = i++)
+            if (p[i].Y > q.Y != p[j].Y > q.Y && q.X < (p[j].X - p[i].X) * (q.Y - p[i].Y) / (p[j].Y - p[i].Y) + p[i].X) inside = !inside;
+        return inside;
+    }
+
+    /// <summary>Uji ruas garis terhadap kotak (Liang–Barsky).</summary>
+    private static bool EdgeTouches(Pt a, Pt b, Box r)
+    {
+        double t0 = 0, t1 = 1, dx = b.X - a.X, dy = b.Y - a.Y;
+        foreach (var (p, q) in new[] { (-dx, a.X - r.Left), (dx, r.Right - a.X), (-dy, a.Y - r.Bottom), (dy, r.Top - a.Y) })
+        {
+            if (p == 0) { if (q < 0) return false; continue; }
+            double t = q / p;
+            if (p < 0) t0 = Math.Max(t0, t); else t1 = Math.Min(t1, t);
+            if (t0 > t1) return false;
+        }
+        return true;
     }
 
     public static Outline FromBox(Box b) => new([[new(b.Left, b.Bottom), new(b.Right, b.Bottom), new(b.Right, b.Top), new(b.Left, b.Top)]]);
