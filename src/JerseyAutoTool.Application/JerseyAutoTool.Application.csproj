@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>JerseyAutoTool.Application</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JerseyAutoTool.Core\JerseyAutoTool.Core.csproj" />
+    <ProjectReference Include="..\JerseyAutoTool.Nesting\JerseyAutoTool.Nesting.csproj" />
+    <PackageReference Include="Serilog" Version="4.3.0" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AssemblyName>JerseyAutoTool</AssemblyName>
+    <RootNamespace>JerseyAutoTool.App</RootNamespace>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+    <ApplicationIcon>app.ico</ApplicationIcon>
+    <NoWarn>$(NoWarn);WFO1000</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\JerseyAutoTool.Core\JerseyAutoTool.Core.csproj" />
+    <ProjectReference Include="..\JerseyAutoTool.Nesting\JerseyAutoTool.Nesting.csproj" />
+    <ProjectReference Include="..\JerseyAutoTool.Application\JerseyAutoTool.Application.csproj" />
+    <ProjectReference Include="..\JerseyAutoTool.Infrastructure\JerseyAutoTool.Infrastructure.csproj" />
+    <ProjectReference Include="..\JerseyAutoTool.CorelDraw\JerseyAutoTool.CorelDraw.csproj" />
+  </ItemGroup>
+</Project>
