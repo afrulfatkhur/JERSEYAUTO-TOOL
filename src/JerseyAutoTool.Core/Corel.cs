@@ -2,7 +2,7 @@ namespace JerseyAutoTool.Core;
 
 public enum ShapeKind { Other, Rectangle, Ellipse, Curve, Polygon, Bitmap, Text, Group }
 
-public sealed record CorelStatus(bool Connected, bool Simulated, string Version, string DocumentName, string DocumentPath, int PageCount, int SelectionCount)
+public sealed record CorelStatus(bool Connected, bool Simulated, string Version, string DocumentName, string DocumentPath, int PageCount, int SelectionCount, int ActivePage = 1)
 {
     public static CorelStatus Disconnected { get; } = new(false, false, "", "", "", 0, 0);
     public bool HasDocument => DocumentName.Length > 0;
@@ -25,6 +25,8 @@ public sealed class ShapeInfo
     public IEnumerable<ShapeInfo> SelfAndDescendants() => Children.SelectMany(c => c.SelfAndDescendants()).Prepend(this);
     public string Caption => Name.Length > 0 ? Name : Text.Length > 0 ? $"\"{Text}\"" : $"{Kind} #{Id}";
 }
+
+public sealed record GeneratedShape(int Id, string Name, bool IsGroup);
 
 public sealed class CorelException(string message, Exception? inner = null) : Exception(message, inner);
 
@@ -50,6 +52,8 @@ public interface ICorelDraw
     Box? Bounds(int id);
     /// <summary>Kotak gabungan objek level teratas halaman aktif selain yang dikecualikan; null bila tidak ada.</summary>
     Box? PageBounds(IReadOnlySet<int> except);
+    /// <summary>Id dan nama objek buatan aplikasi di halaman aktif, tanpa membaca hal lain.</summary>
+    IReadOnlyList<GeneratedShape> ListGenerated();
     /// <summary>Id turunan menurut jalur indeks anak (mulai 1).</summary>
     int Descend(int id, IReadOnlyList<int> path);
     /// <summary>Kontur tertutup objek (rekursif untuk Group). Bitmap/objek tanpa kurva memakai kotaknya.</summary>
@@ -94,7 +98,17 @@ public static class JatNames
     public static string Nopung(int unit, string part) => $"{Prefix}NOPUNG|{unit:000}|{Clean(part)}";
     public static string Clip(PieceRole role, string? size, int patternId) => $"{Prefix}CLIP|{PieceRoles.Code(role)}|{size ?? "-"}|P{patternId}";
     public static string Copy(int index, string label) => $"{Prefix}COPY|{index:000}|0|{Clean(label)}";
-    public static string Sheet(int n) => $"{Prefix}SHEET|{n}";
+    public static string Sheet(string source, int n) => $"{Prefix}SHEET|{source.ToUpperInvariant()}|{n}";
+    public static bool IsSheet(string name, string source) => name.StartsWith($"{Prefix}SHEET|{source.ToUpperInvariant()}|", StringComparison.Ordinal);
+
+    /// <summary>Sudut putar hasil layout disimpan di nama objek ("…|@90") agar arah asli tetap diketahui setelah aplikasi dibuka ulang.</summary>
+    public static string WithAngle(string name, double angle) =>
+        SplitAngle(name).Name + (angle == 0 ? "" : "|@" + angle.ToString("0.####", System.Globalization.CultureInfo.InvariantCulture));
+    public static (string Name, double Angle) SplitAngle(string name)
+    {
+        int i = name.LastIndexOf("|@", StringComparison.Ordinal);
+        return i > 0 && double.TryParse(name[(i + 2)..], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out double a) ? (name[..i], a) : (name, 0);
+    }
     public static string Temp => Prefix + "TEMP";
     private static string Clean(string s) => s.Replace('|', '/');
 }

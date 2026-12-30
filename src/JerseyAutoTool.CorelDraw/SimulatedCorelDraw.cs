@@ -59,6 +59,9 @@ public sealed class SimulatedCorelDraw : ICorelDraw
         return b.Count == 0 ? null : Box.Of(b);
     }
 
+    public IReadOnlyList<GeneratedShape> ListGenerated() =>
+        _page.Where(n => JatNames.IsGenerated(n.Name)).Select(n => new GeneratedShape(n.Id, n.Name, n.Kind == ShapeKind.Group)).ToList();
+
     public int Descend(int id, IReadOnlyList<int> path)
     {
         var n = Need(id);
@@ -127,7 +130,9 @@ public sealed class SimulatedCorelDraw : ICorelDraw
         return g.Children.Select(c => c.Id).ToList();
     }
 
-    public void DeleteGenerated(int id) { var n = NeedGenerated(id); if (n.Parent != null) n.Parent.Children.Remove(n); else _page.Remove(n); }
+    /// <summary>Untuk test: penghapusan berikutnya gagal sekali.</summary>
+    public bool FailDeleteOnce { get; set; }
+    public void DeleteGenerated(int id) { if (FailDeleteOnce) { FailDeleteOnce = false; throw new CorelException("terkunci"); } var n = NeedGenerated(id); if (n.Parent != null) n.Parent.Children.Remove(n); else _page.Remove(n); }
 
     /// <summary>Huruf disederhanakan menjadi blok selebar 0,62 × tinggi.</summary>
     private static Outline Letters(string text, double height, double spacing = 0)

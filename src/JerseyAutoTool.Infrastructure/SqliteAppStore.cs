@@ -56,6 +56,8 @@ public sealed class SqliteAppStore : IAppStore
 
     public AppSettings LoadSettings() => Load<AppSettings>("settings").FirstOrDefault() ?? new();
     public void SaveSettings(AppSettings s) => Save("settings", "app", s);
+    public SavedOrders LoadOrders() => Load<SavedOrders>("orders").FirstOrDefault() ?? new();
+    public void SaveOrders(SavedOrders o) => Save("orders", "active", o);
     public List<MachineProfile> LoadMachines() => Load<MachineProfile>("machine");
     public void SaveMachine(MachineProfile m) { if (m.Validate() is { } e) throw new ArgumentException(e); Save("machine", m.Id, m); }
     public void DeleteMachine(string id) => Delete("machine", id);

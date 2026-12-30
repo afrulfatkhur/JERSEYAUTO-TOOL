@@ -32,6 +32,10 @@ internal sealed class AppServices : IDisposable
         LogBuffer = LogBuffer.Configure(Path.Combine(folder, "logs"));
         Store = new SqliteAppStore(Path.Combine(folder, "jersey-auto-tool.db"));
         Settings = Store.LoadSettings(); Machines = Store.LoadMachines(); Templates = Store.LoadTemplates();
+        var saved = Store.LoadOrders();
+        Orders.ExcelRows.AddRange(saved.Excel); Orders.ManualRows.AddRange(saved.Manual); Orders.ExcelFile = saved.ExcelFile; Orders.SetMode(saved.Mode);
+        ValidateOrders();
+        Orders.Changed += SaveOrders;
         Clips = new(Registry); Layouts = new(Registry); Jerseys = new(Registry); Nopung = new(Registry);
         Corel = new CorelSession(CreateCom, SimulatedCorelDraw.CreateDemo)
         {
@@ -62,6 +66,11 @@ internal sealed class AppServices : IDisposable
         OrderValidator.Validate(Orders.ExcelRows, Settings.SizeAliases, sizeRequired: false);
         OrderValidator.Validate(Orders.ManualRows, Settings.SizeAliases, sizeRequired: false);
         Orders.NotifyChanged();
+    }
+    private void SaveOrders()
+    {
+        try { Store.SaveOrders(new() { Mode = Orders.Mode, ExcelFile = Orders.ExcelFile, Excel = Orders.ExcelRows, Manual = Orders.ManualRows }); }
+        catch (Exception ex) { Log.Error(ex, "Order tidak tersimpan"); }
     }
     public List<ProductionUnit> Units() => OrderValidator.Expand(Orders.Rows);
 

@@ -31,6 +31,7 @@ Titik sudut daerah itu menjadi kandidat posisi, sehingga celah antar objek dan l
 
 - Hanya halaman aktif yang diproses.
 - Kontur bitmap memakai kotaknya.
-- Order tidak disimpan setelah aplikasi ditutup; profil, template, preset, dan riwayat disimpan.
+- Order, profil, template, preset, dan riwayat disimpan otomatis di SQLite.
+- Potongan hasil generate yang diputar manual tepat 180° di tempat tidak terdeteksi; hitung layout setelah generate ulang bila melakukannya.
 - Template menunjuk objek di dokumen CorelDRAW, jadi dokumennya harus terbuka saat generate.
 - Format `.xls` lama harus disimpan ulang sebagai `.xlsx`.

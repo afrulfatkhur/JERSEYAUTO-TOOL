@@ -102,11 +102,30 @@ public static class TemplateResolver
             var r = g.Key.SizeId == null ? null : Resolve(all, g.Key.SizeId, g.Key.Design);
             if (r == null) { errors.Add($"Belum ada template untuk {label} ({g.Count()} jersey)"); continue; }
             if (corel == null || !checkedTemplates.Add(r.Template)) continue;
-            foreach (var m in r.Template.Pieces.SelectMany(p => p.Members))
-                if (corel.Peek(m.ShapeId) is not { } s || s.Name != m.Name)
-                { errors.Add($"Objek template {label} tidak ditemukan di dokumen aktif (asal: {r.Template.Document}). Buka dokumennya atau set ulang template."); break; }
+            if (r.Template.Pieces.FirstOrDefault(p => !Matches(corel, p)) is { } wrong)
+                errors.Add($"Template {label}{(wrong.Name.Length > 0 ? $" ({wrong.Name})" : "")} tidak cocok dengan dokumen aktif (asal: {r.Template.Document}). Buka dokumennya, atau set ulang template bila polanya sudah diubah.");
         }
         return errors;
+    }
+
+    /// <summary>
+    /// Id objek hanya unik di dalam satu dokumen dan pola sering tidak bernama,
+    /// jadi ukuran potongan dan isi label ikut dicocokkan agar objek dokumen lain tidak dikira template.
+    /// </summary>
+    private static bool Matches(ICorelDraw corel, TemplatePiece piece)
+    {
+        for (int i = 0; i < piece.Members.Count; i++)
+        {
+            var m = piece.Members[i];
+            if (corel.Peek(m.ShapeId) is not { } s || s.Name != m.Name) return false;
+            if (i == 0 && (Math.Abs(s.Bounds.Width - piece.WidthMm) > 0.5 || Math.Abs(s.Bounds.Height - piece.HeightMm) > 0.5)) return false;
+            foreach (var l in m.Labels)
+            {
+                try { if (corel.Peek(corel.Descend(m.ShapeId, l.Path))?.Text.Trim().ToUpperInvariant() != l.Role) return false; }
+                catch (CorelException) { return false; }
+            }
+        }
+        return true;
     }
 }
 
@@ -128,9 +147,9 @@ public sealed class JerseyGenerator(GeneratedRegistry registry)
         {
             try
             {
-                var old = registry.Items(GeneratedKind.Jersey).SelectMany(i => i.Ids).ToHashSet();
-                var boxes = corel.ReadPage().Where(x => !old.Contains(x.Id)).Select(x => x.Bounds).ToList();
-                var page = Box.Of(boxes);
+                var old = registry.Items(GeneratedKind.Jersey).SelectMany(i => i.Ids)
+                    .Concat(corel.ListGenerated().Where(g => JatNames.IsSheet(g.Name, nameof(GeneratedKind.Jersey))).Select(g => g.Id)).ToHashSet();
+                var page = corel.PageBounds(old) ?? default;
                 double x = page.Right + 200, y = page.Top;
                 foreach (var u in units)
                 {
@@ -141,21 +160,23 @@ public sealed class JerseyGenerator(GeneratedRegistry registry)
                     for (int p = 0; p < r.Template.Pieces.Count; p++)
                     {
                         var item = BuildPiece(corel, u, r, p, text, upperCase, created, outlines, report);
-                        var b = corel.Bounds(item.Ids[0])!.Value;
+                        var b = corel.Bounds(item.Ids[0]) ?? throw new CorelException($"{item.Label}: potongan hilang setelah teksnya diganti.");
                         corel.Move(item.Ids[0], px - b.Left, y - b.Top);
+                        item.KnownBox = b.Offset(px - b.Left, y - b.Top);
                         px += b.Width + 30; rowH = Math.Max(rowH, b.Height);
                         items.Add(item);
                     }
                     y -= rowH + 30;
                 }
-                int removed = registry.DeleteExisting(corel, GeneratedKind.Jersey);
-                if (removed > 0) report.Warnings.Add($"{removed} potongan hasil generate sebelumnya diganti");
             }
             catch
             {
                 Cleanup.Delete(corel, created);
                 throw;
             }
+            // Hasil lama baru dihapus setelah semua hasil baru lengkap.
+            int removed = registry.DeleteExisting(corel, GeneratedKind.Jersey, report);
+            if (removed > 0) report.Warnings.Add($"{removed} potongan hasil generate sebelumnya diganti");
         });
         registry.Replace(GeneratedKind.Jersey, items);
         report.Successes.Add($"{units.Count} jersey dibuat ({items.Count} potongan)");

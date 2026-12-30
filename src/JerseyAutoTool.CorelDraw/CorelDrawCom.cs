@@ -29,7 +29,9 @@ public sealed class CorelDrawCom : ICorelDraw
     private readonly Dictionary<int, object> _shapes = [];
     private readonly Dictionary<string, double> _capHeights = [];
     private string _docKey = "";
-    private int? _oldUnit;
+    private int _page;
+    /// <summary>Satuan makro asli tiap dokumen yang pernah disentuh, dikembalikan saat koneksi diputus.</summary>
+    private readonly Dictionary<string, int> _oldUnits = [];
     private int _batchDepth;
     private object? _batchDoc;
     private bool? _fastBounds;
@@ -91,12 +93,16 @@ public sealed class CorelDrawCom : ICorelDraw
         {
             try
             {
-                dynamic? doc = _app.ActiveDocument;
-                if (_oldUnit is int unit) { if (doc != null) doc!.Unit = unit; }
+                dynamic docs = _app.Documents;
+                for (int i = 1; i <= (int)docs.Count; i++)
+                {
+                    dynamic doc = docs.Item(i);
+                    if (_oldUnits.TryGetValue(DocKey(doc), out int unit)) doc.Unit = unit;
+                }
             }
             catch (Exception ex) when (IsCom(ex)) { Log.Debug(ex, "Satuan dokumen tidak dapat dikembalikan"); }
         }
-        _shapes.Clear(); _capHeights.Clear(); _docKey = ""; _oldUnit = null;
+        _shapes.Clear(); _capHeights.Clear(); _docKey = ""; _oldUnits.Clear();
         object? app = _app;
         _app = null;
         // Hanya melepas referensi milik aplikasi ini; CorelDRAW tetap berjalan.
@@ -117,8 +123,11 @@ public sealed class CorelDrawCom : ICorelDraw
             if (_batchDoc != null) return _batchDoc;
             dynamic d = App.ActiveDocument ?? throw new CorelException("Tidak ada dokumen aktif di CorelDRAW.");
             string key = DocKey(d);
-            if (key != _docKey) { _shapes.Clear(); _docKey = key; _oldUnit = (int)d.Unit; }
-            if ((int)d.Unit != CdrMillimeter) d.Unit = CdrMillimeter;
+            int page = (int)d.ActivePage.Index;
+            // Referensi objek dari dokumen atau halaman lain tidak boleh terpakai di halaman ini.
+            if (key != _docKey || page != _page) { _shapes.Clear(); _docKey = key; _page = page; }
+            int unit = (int)d.Unit;
+            if (unit != CdrMillimeter) { _oldUnits.TryAdd(key, unit); d.Unit = CdrMillimeter; }
             return d;
         }
     }
@@ -133,7 +142,7 @@ public sealed class CorelDrawCom : ICorelDraw
         dynamic? d = app.ActiveDocument;
         if (d == null) return new(true, false, version, "", "", 0, 0);
         dynamic doc = Doc;
-        return new(true, false, version, (string)doc.Name, (string)doc.FullFileName, (int)doc.Pages.Count, (int)app.ActiveSelectionRange.Count);
+        return new(true, false, version, (string)doc.Name, (string)doc.FullFileName, (int)doc.Pages.Count, (int)app.ActiveSelectionRange.Count, (int)doc.ActivePage.Index);
     }
 
     // ── Membaca ───────────────────────────────────────────────────────────
@@ -278,6 +287,20 @@ public sealed class CorelDrawCom : ICorelDraw
             all = all is { } a ? a.Union(b) : b;
         }
         return all;
+    }
+
+    public IReadOnlyList<GeneratedShape> ListGenerated()
+    {
+        dynamic shapes = Doc.ActivePage.Shapes;
+        int n = (int)shapes.Count;
+        var list = new List<GeneratedShape>();
+        for (int i = 1; i <= n; i++)
+        {
+            dynamic s = shapes.Item(i);
+            string name = (string)s.Name ?? "";
+            if (JatNames.IsGenerated(name)) list.Add(new(Track(s), name, (int)s.Type == 7));
+        }
+        return list;
     }
 
     public int Descend(int id, IReadOnlyList<int> path)

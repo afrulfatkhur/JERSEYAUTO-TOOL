@@ -11,6 +11,8 @@ public sealed class ColumnMap
     public int HeaderRow { get; set; } = -1;
     public Dictionary<OrderField, int> Columns { get; set; } = Enum.GetValues<OrderField>().ToDictionary(f => f, _ => -1);
     public int this[OrderField f] { get => Columns.GetValueOrDefault(f, -1); set => Columns[f] = value; }
+    /// <summary>Kolom "No" berisi 1, 2, 3, … dianggap nomor urut dan tidak dipakai sebagai nomor punggung.</summary>
+    public bool IndexColumnSkipped { get; set; }
     public bool IsUsable => this[OrderField.Size] >= 0 || this[OrderField.Name] >= 0 || this[OrderField.Number] >= 0;
 }
 
@@ -42,6 +44,7 @@ public static class OrderImport
                 {
                     int c = Array.IndexOf(cells, n);
                     if (c < 0 || map.Columns.ContainsValue(c)) continue;
+                    if (field == OrderField.Number && n == "NO" && IsRowIndex(rows, r, c)) { map.IndexColumnSkipped = true; continue; }
                     map[field] = c; score++;
                     break;
                 }
@@ -49,6 +52,12 @@ public static class OrderImport
             if (score > bestScore && map.IsUsable) { best = map; bestScore = score; }
         }
         return best;
+    }
+
+    private static bool IsRowIndex(IReadOnlyList<string[]> rows, int header, int column)
+    {
+        var values = rows.Skip(header + 1).Select(r => column < r.Length ? r[column].Trim().TrimEnd('.') : "").Where(v => v.Length > 0).ToList();
+        return values.Count >= 2 && values.Select((v, i) => v == (i + 1).ToString()).All(x => x);
     }
 
     private static string Clean(string s) =>

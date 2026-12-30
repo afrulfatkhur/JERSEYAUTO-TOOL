@@ -48,14 +48,14 @@ internal sealed class DashboardPage : PageBase
         _machine.Text = m.Name;
         int units = App.Units().Count, errors = App.Orders.Rows.Count(r => r.State == RowState.Error);
         _order.Text = units == 0 && errors == 0 ? "–" : $"{units} pcs" + (errors > 0 ? $", {errors} salah" : "");
-        var h = App.Store.LoadHistory(5000); var ok = h.Where(x => x.Success).ToList();
+        var h = App.Store.LoadHistory(5000); var ok = h.Where(x => x.Success && x.Document != MainForm.Simulation).ToList();
         _jersey.Text = ok.Where(x => x.Action == LayoutPage.GenerateAction).Sum(x => x.Count).ToString("N0");
         _nopung.Text = ok.Where(x => x.Action == NopungPage.GenerateAction).Sum(x => x.Count).ToString("N0");
         _clip.Text = ok.Where(x => x.Action == PowerClipPage.ApplyAction).Sum(x => x.Count).ToString("N0");
         _layout.Text = ok.Where(x => x.Action == LayoutPage.ApplyAction).Sum(x => x.Count).ToString("N0");
         _ops.Rows.Clear(); _projects.Rows.Clear();
         foreach (var x in h.Take(50)) _ops.Rows.Add(x.Time.ToString("dd/MM HH:mm"), x.Module, x.Action, x.Count, x.Success ? "OK" : "Gagal", x.Detail);
-        foreach (var g in h.Where(x => x.Document.Length > 0).GroupBy(x => x.Document).Take(20)) _projects.Rows.Add(g.Key, g.First().Time.ToString("dd/MM HH:mm"), g.Count());
+        foreach (var g in h.Where(x => x.Document.Length > 0 && x.Document != MainForm.Simulation).GroupBy(x => x.Document).Take(20)) _projects.Rows.Add(g.Key, g.First().Time.ToString("dd/MM HH:mm"), g.Count());
         _ops.ClearSelection(); _projects.ClearSelection();
     }
 }

@@ -112,17 +112,17 @@ public sealed class NopungGenerator(GeneratedRegistry registry)
                     else if (template != null) items.Add(FromTemplate(corel, template, plans[i], s, cursor, created, report));
                     else items.AddRange(FromStyles(corel, plans[i], s, cursor, created));
                 }
-                // Hasil lama baru dihapus setelah hasil baru lengkap, sehingga kegagalan tidak menghilangkan apa pun.
-                if (s.ReplacePrevious)
-                {
-                    int removed = registry.DeleteExisting(corel, GeneratedKind.Nopung);
-                    if (removed > 0) report.Warnings.Add($"{removed} objek hasil generate sebelumnya diganti");
-                }
             }
             catch
             {
                 Cleanup.Delete(corel, created);
                 throw;
+            }
+            // Hasil lama baru dihapus setelah hasil baru lengkap, sehingga kegagalan tidak menghilangkan apa pun.
+            if (s.ReplacePrevious)
+            {
+                int removed = registry.DeleteExisting(corel, GeneratedKind.Nopung, report);
+                if (removed > 0) report.Warnings.Add($"{removed} objek hasil generate sebelumnya diganti");
             }
         });
         registry.Replace(GeneratedKind.Nopung, items, keepOld: !s.ReplacePrevious);
@@ -134,8 +134,7 @@ public sealed class NopungGenerator(GeneratedRegistry registry)
     internal static Pt Origin(ICorelDraw corel, GeneratedRegistry reg, bool ignoreOld)
     {
         var old = ignoreOld ? reg.Items(GeneratedKind.Nopung).SelectMany(i => i.Ids).ToHashSet() : [];
-        var boxes = corel.ReadPage().Where(x => !old.Contains(x.Id)).Select(x => x.Bounds).ToList();
-        return boxes.Count == 0 ? new(0, 0) : new(Box.Of(boxes).Right + 100, Box.Of(boxes).Top);
+        return corel.PageBounds(old) is { } page ? new(page.Right + 100, page.Top) : new(0, 0);
     }
 
     private sealed class Cursor(Pt start)

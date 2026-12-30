@@ -125,9 +125,10 @@ internal sealed class MainForm : Form, IShell
         });
     }
 
+    internal const string Simulation = "(simulasi)";
     private void Record(string module, string action, int count, bool ok, string detail)
     {
-        try { App.Store.AddHistory(new(DateTime.Now, module, action, App.Corel.Status.DocumentName, count, ok, detail)); }
+        try { App.Store.AddHistory(new(DateTime.Now, module, action, App.Corel.Status.Simulated ? Simulation : App.Corel.Status.DocumentName, count, ok, detail)); }
         catch (Exception ex) { Log.Error(ex, "Riwayat tidak tersimpan"); }
     }
 

@@ -169,7 +169,7 @@ internal sealed class PowerClipPage : PageBase
     private async void Rollback()
     {
         if (App.Clips.LastOutputs.Count == 0) { Ui.Info("Belum ada hasil PowerClip pada sesi ini."); return; }
-        if (!Ui.Confirm($"Hapus {App.Clips.LastOutputs.Count} hasil PowerClip? Pola dan artwork asli tetap ada.")) return;
+        if (!Ui.Confirm($"Hapus {App.Clips.LastOutputs.Count} hasil PowerClip? Pola dan artwork asli tetap ada." + (App.Templates.Any(t => t.Pieces.Any(p => p.Members.Any(m => App.Clips.LastOutputs.Any(o => o.OutputId == m.ShapeId)))) ? "\n\nPERHATIAN: sebagian hasil ini dipakai sebagai template jersey. Template harus diset ulang setelahnya." : ""))) return;
         await Shell.RunCorel("PowerClip", "Rollback PowerClip", (c, _, _) => { int n = App.Clips.Rollback(c); var r = new OperationReport(); r.Successes.Add($"{n} hasil PowerClip dihapus"); return new(n, "", r); });
     }
     private async void Restore() => await Shell.RunCorel("PowerClip", "Pulihkan artwork", (c, _, _) => { var r = App.Clips.RestoreArtwork(c); return new(r.Successes.Count, "", r); });

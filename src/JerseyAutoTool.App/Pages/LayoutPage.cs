@@ -14,7 +14,10 @@ internal sealed class LayoutPage : PageBase
     private readonly Label _sourceInfo = Ui.Note(""), _stats = new() { AutoSize = false, Dock = DockStyle.Fill, Font = Theme.Bold, TextAlign = ContentAlignment.MiddleLeft }, _sheet = Ui.Label("Layout –", font: Theme.Bold);
     private readonly BrutButton _generate, _apply;
     private readonly CheckBox _copies;
-    private readonly HashSet<string> _locked = [];
+    /// <summary>Objek yang rotasinya dikunci, berdasarkan Id CorelDRAW karena label bisa kembar.</summary>
+    private readonly HashSet<int> _locked = [];
+    /// <summary>Kunci rotasi berubah atau layout sudah diterapkan: hasil di layar tidak boleh diterapkan lagi sebelum dihitung ulang.</summary>
+    private string _outdated = "";
     private LayoutJob? _job;
     private bool _loading;
 
@@ -59,11 +62,11 @@ internal sealed class LayoutPage : PageBase
         _grid.CellValueChanged += (_, e) =>
         {
             if (_loading || e.RowIndex < 0 || e.ColumnIndex != 4 || _grid.Rows[e.RowIndex].Tag is not NestItem it) return;
-            if ((bool)_grid.Rows[e.RowIndex].Cells[4].Value!) _locked.Add(it.Label); else _locked.Remove(it.Label);
-            _stats.Text = "Kunci rotasi berubah. Klik HITUNG LAYOUT untuk memperbarui."; _apply.Enabled = false;
+            SetLock(it, (bool)_grid.Rows[e.RowIndex].Cells[4].Value!);
+            _outdated = LockChanged; UpdateStats();
         };
         _grid.SelectionChanged += (_, _) => { if (!_loading && _grid.Focused && _grid.CurrentRow?.Tag is NestItem it) _canvas.SelectItem(it.Id); };
-        _canvas.Format = App.Len; _canvas.IsLocked = i => i.RotationLocked || _locked.Contains(i.Label) || !App.Settings.Layout.Rotation.Enabled;
+        _canvas.Format = App.Len; _canvas.IsLocked = i => i.RotationLocked || IsLocked(i) || !App.Settings.Layout.Rotation.Enabled;
         _canvas.Changed += () => { FillGrid(); UpdateStats(); };
         _canvas.SelectedChanged += id => { foreach (DataGridViewRow r in _grid.Rows) if (r.Tag is NestItem it && it.Id == id) { _loading = true; _grid.ClearSelection(); r.Selected = true; _grid.FirstDisplayedScrollingRowIndex = Math.Max(0, r.Index); _loading = false; } };
 
@@ -73,7 +76,13 @@ internal sealed class LayoutPage : PageBase
         var right = Ui.Rows((0, bar), (-64, _canvas), (34, _stats), (-36, new Card("Informasi objek", _grid, true) { Margin = new(0) }));
         Controls.Add(Ui.Split(322, left, right));
         App.Registry.Changed += () => OnUi(() => { Stale(); UpdateSource(); });
-        App.ConfigChanged += () => OnUi(LoadMachines);
+        App.ConfigChanged += () => OnUi(() =>
+        {
+            LoadMachines();
+            // Profil mesin diubah: layout di layar memakai ukuran lama.
+            var m = App.Machine;
+            if (_canvas.Result?.Machine is { } r && (r.WidthMm, r.MaxHeightMm, r.MarginMm, r.GapMm) != (m.WidthMm, m.MaxHeightMm, m.MarginMm, m.GapMm)) Stale();
+        });
         LoadMachines(); Stale();
     }
 
@@ -102,11 +111,15 @@ internal sealed class LayoutPage : PageBase
     private void Stale() { _job = null; _canvas.Result = null; _grid.Rows.Clear(); _apply.Enabled = false; _sheet.Text = "Layout –"; _stats.Text = "Belum ada layout"; }
     private void Go(int d) { _canvas.Sheet += d; UpdateStats(); }
 
+    private const string LockChanged = "Kunci rotasi berubah. Klik HITUNG LAYOUT untuk memperbarui.";
+    private bool IsLocked(NestItem i) => _job != null && _job.ShapeIds[i.Id].Exists(_locked.Contains);
+    private void SetLock(NestItem i, bool on) { foreach (int id in _job!.ShapeIds[i.Id]) if (on) _locked.Add(id); else _locked.Remove(id); }
+
     private void LockAll(bool on)
     {
         if (_job == null) return;
-        foreach (var i in _job.Items) if (on) _locked.Add(i.Label); else _locked.Remove(i.Label);
-        FillGrid(); _apply.Enabled = false; _stats.Text = "Kunci rotasi berubah. Klik HITUNG LAYOUT untuk memperbarui.";
+        foreach (var i in _job.Items) SetLock(i, on);
+        _outdated = LockChanged; FillGrid(); UpdateStats();
     }
 
     private async void Generate()
@@ -130,7 +143,7 @@ internal sealed class LayoutPage : PageBase
             && !Ui.Confirm("Nesting per objek akan membongkar Group nama + nomor hasil generate. Lanjutkan?")) return;
         LayoutJob? job = null;
         if (!await Shell.RunCorel("Auto Layout", "Baca kontur", (c, p, ct) => { job = App.Layouts.Collect(c, src, set, p, ct); return new(job.Items.Count, "", Record: false); }, false) || job == null) return;
-        var items = job.Items.Select(i => _locked.Contains(i.Label) ? i with { RotationLocked = true } : i).ToList();
+        var items = job.Items.Select(i => job.ShapeIds[i.Id].Exists(_locked.Contains) ? i with { RotationLocked = true } : i).ToList();
         var res = await Shell.RunBackground("Auto Layout", "Hitung layout", (p, ct) =>
             App.Engine.Nest(items, machine, set, new Relay(p), ct));
         if (res == null) return;
@@ -138,7 +151,7 @@ internal sealed class LayoutPage : PageBase
         await Task.Yield();
         BeginInvoke(() =>
         {
-            _job = job; _canvas.Result = res; FillGrid(); UpdateStats();
+            _outdated = ""; _job = job; _canvas.Result = res; FillGrid(); UpdateStats();
             if (job.Warnings.Count > 0) Ui.Info(string.Join("\n", job.Warnings.Take(12)), "Catatan kontur");
         });
     }
@@ -152,13 +165,13 @@ internal sealed class LayoutPage : PageBase
         foreach (var p in r.Placements.OrderBy(p => p.Item.Id))
         {
             var b = p.Item.Outline.Bounds;
-            int n = _grid.Rows.Add(p.Item.Label, $"{App.Len(b.Width)} × {App.Len(b.Height)}", p.Sheet + 1, Num.Text(p.AngleDegrees) + "°", p.Item.RotationLocked || _locked.Contains(p.Item.Label), "Terpasang");
+            int n = _grid.Rows.Add(p.Item.Label, $"{App.Len(b.Width)} × {App.Len(b.Height)}", p.Sheet + 1, Num.Text(p.AngleDegrees) + "°", p.Item.RotationLocked || IsLocked(p.Item), "Terpasang");
             _grid.Rows[n].Tag = p.Item;
         }
         foreach (var u in r.Unplaced)
         {
             var b = u.Item.Outline.Bounds;
-            int n = _grid.Rows.Add(u.Item.Label, $"{App.Len(b.Width)} × {App.Len(b.Height)}", "–", "–", u.Item.RotationLocked || _locked.Contains(u.Item.Label), u.Reason);
+            int n = _grid.Rows.Add(u.Item.Label, $"{App.Len(b.Width)} × {App.Len(b.Height)}", "–", "–", u.Item.RotationLocked || IsLocked(u.Item), u.Reason);
             _grid.Rows[n].Tag = u.Item; _grid.Rows[n].Paint(RowState.Error);
         }
         _grid.ClearSelection(); _loading = false;
@@ -169,11 +182,11 @@ internal sealed class LayoutPage : PageBase
         if (_canvas.Result is not { } r) return;
         _sheet.Text = $"Layout {(r.SheetCount == 0 ? 0 : _canvas.Sheet + 1)} / {r.SheetCount}";
         bool bad = _canvas.HasViolations;
-        _apply.Enabled = !bad && r.Placements.Count > 0;
+        _apply.Enabled = !bad && _outdated.Length == 0 && r.Placements.Count > 0;
         _stats.ForeColor = bad ? Theme.Bad : Theme.Ink;
         if (r.SheetCount == 0) { _stats.Text = "Tidak ada objek yang muat di mesin ini"; return; }
         var s = r.Stats[_canvas.Sheet];
-        _stats.Text = bad ? "Ada tabrakan atau jarak kurang dari gap (merah). Geser objek dahulu sebelum diterapkan."
+        _stats.Text = _outdated.Length > 0 ? _outdated : bad ? "Ada tabrakan atau jarak kurang dari gap (merah). Geser objek dahulu sebelum diterapkan."
             : $"Pemakaian {s.UtilizationPercent:0.0}%  ·  tinggi terpakai {App.Len(s.UsedHeightMm)}  ·  objek {s.UsedAreaMm2 / 1e6:0.00} m²  ·  sisa lembar {s.FreeAreaMm2 / 1e6:0.00} m²  ·  total {r.UtilizationPercent:0.0}%"
               + (r.Unplaced.Count > 0 ? $"  ·  {r.Unplaced.Count} TIDAK MUAT" : "");
     }
@@ -184,7 +197,7 @@ internal sealed class LayoutPage : PageBase
         if (!Ui.Confirm($"Pindahkan {res.Placements.Count} objek ke {res.SheetCount} layout di CorelDRAW?" + (res.Unplaced.Count > 0 ? $"\n\n{res.Unplaced.Count} objek tidak muat dan tidak akan dipindahkan." : "") + "\n\nPosisi lama bisa dikembalikan dengan Batalkan layout terakhir.", ApplyAction)) return;
         var set = App.Settings.Layout;
         if (await Shell.RunCorel("Auto Layout", ApplyAction, (c, p, ct) => { var r = App.Layouts.Apply(c, job, res, set, p, ct); return new(res.Placements.Count, $"{res.SheetCount} layout, pemakaian {res.UtilizationPercent:0.0}%", r); }))
-            _apply.Enabled = false;
+        { _outdated = "Layout sudah diterapkan ke CorelDRAW. Klik HITUNG LAYOUT bila ingin menyusun ulang."; UpdateStats(); }
     }
 
     private async void Rollback()

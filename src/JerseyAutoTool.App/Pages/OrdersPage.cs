@@ -38,6 +38,7 @@ internal sealed class OrdersPage : PageBase
         var tools = Ui.Flow(Ui.Button("Hapus terpilih", Remove), Ui.Button("Kosongkan", Clear, ButtonKind.Danger), Ui.Button("Nopung Generator →", () => shell.Navigate("nopung")), Ui.Button("Auto Layout →", () => shell.Navigate("layout")));
         _input = Ui.Stack(_excelBar, _manualBar);
         Controls.Add(Ui.Rows((0, Ui.Flow(_excel, _manual)), (0, new Card("", _input)), (-100, new Card("Data order", _grid, true)), (30, _summary), (0, tools)));
+        if (App.Orders.ExcelFile.Length > 0) _file.Text = Path.GetFileName(App.Orders.ExcelFile) + " (data tersimpan)";
         App.Orders.Changed += () => OnUi(Sync);
         Sync();
     }
@@ -109,6 +110,7 @@ internal sealed class OrdersPage : PageBase
         FillColumns();
         _loading = true; foreach (var (f, c) in _map) c.SelectedIndex = m[f] + 1; _loading = false;
         Import();
+        if (m.IndexColumnSkipped && m[OrderField.Number] < 0) Ui.Info("Kolom \"No\" berisi 1, 2, 3, … sehingga dianggap nomor urut, bukan nomor punggung.\n\nBila itu memang nomor punggung, pilih kolomnya di pilihan Nomor.");
         if (!m.IsUsable) Ui.Info("Judul kolom tidak dikenali. Tentukan kolom Nama, Nomor dan Ukuran secara manual.");
     }
 

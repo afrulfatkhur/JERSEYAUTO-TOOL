@@ -14,9 +14,20 @@ public interface IAppStore
     List<MappingPreset> LoadPresets();
     void SavePreset(MappingPreset preset);
     void DeletePreset(string name);
+    SavedOrders LoadOrders();
+    void SaveOrders(SavedOrders orders);
     void AddHistory(HistoryEntry entry);
     List<HistoryEntry> LoadHistory(int limit = 500);
     void ClearHistory();
+}
+
+/// <summary>Order terakhir, disimpan otomatis agar tidak hilang saat aplikasi ditutup.</summary>
+public sealed class SavedOrders
+{
+    public InputMode Mode { get; set; } = InputMode.Manual;
+    public string ExcelFile { get; set; } = "";
+    public List<OrderRow> Excel { get; set; } = [];
+    public List<OrderRow> Manual { get; set; } = [];
 }
 
 public sealed record SheetTable(string Name, IReadOnlyList<string[]> Rows);

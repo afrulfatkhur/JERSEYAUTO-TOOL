@@ -15,6 +15,12 @@ public sealed class GeneratedItem
     public bool IsGroup { get; init; }
     /// <summary>Kunci geometri template: potongan dengan kunci sama berbagi kontur sehingga pembacaan COM cukup sekali.</summary>
     public string? GeometryKey { get; init; }
+    /// <summary>Sudut putar terhadap arah asli template, hasil layout yang sudah diterapkan.</summary>
+    public double Angle { get; set; }
+    /// <summary>Kotak terakhir yang diketahui. Bila berbeda dari dokumen, objek sudah diubah pengguna dan konturnya dibaca ulang.</summary>
+    public Box? KnownBox { get; set; }
+    /// <summary>Potongan sudah disebar oleh layout per potongan, jadi unitnya tidak lagi berkumpul.</summary>
+    public bool Scattered { get; set; }
 }
 
 /// <summary>Daftar objek hasil generate yang masih hidup di dokumen aktif.</summary>
@@ -39,25 +45,36 @@ public sealed class GeneratedRegistry
     public int Recover(ICorelDraw corel)
     {
         var found = new List<GeneratedItem>();
-        foreach (var s in corel.ReadPage())
+        foreach (var s in corel.ListGenerated())
         {
-            var p = s.Name.Split('|');
+            var (name, angle) = JatNames.SplitAngle(s.Name);
+            var p = name.Split('|');
             if (p.Length < 4 || p[0] != "JAT") continue;
             _ = int.TryParse(p[2], out int unit);
             GeneratedKind? kind = p[1] switch { "JERSEY" => GeneratedKind.Jersey, "NOPUNG" => GeneratedKind.Nopung, "CLIP" => GeneratedKind.Clip, _ => null };
-            if (kind is { } k) found.Add(new() { Kind = k, Unit = unit, Label = p[^1], Ids = [s.Id], IsGroup = s.Kind == ShapeKind.Group });
+            if (kind is { } k) found.Add(new() { Kind = k, Unit = unit, Label = p[^1], Ids = [s.Id], IsGroup = s.IsGroup, Angle = angle });
         }
         lock (_gate) { _items.Clear(); _items.AddRange(found); }
         Changed?.Invoke();
         return found.Count;
     }
 
-    /// <summary>Menghapus hasil lama yang masih ada di dokumen. Hanya menyentuh objek bernama "JAT|".</summary>
-    public int DeleteExisting(ICorelDraw corel, GeneratedKind kind)
+    /// <summary>
+    /// Menghapus hasil lama beserta bingkai layoutnya. Hanya menyentuh objek bernama "JAT|".
+    /// Kegagalan per objek dilaporkan, tidak menggagalkan hasil baru yang sudah jadi.
+    /// </summary>
+    public int DeleteExisting(ICorelDraw corel, GeneratedKind kind, OperationReport? report = null)
     {
-        int n = 0;
-        foreach (var id in Items(kind).SelectMany(i => i.Ids))
-            if (corel.Peek(id) is { } s && JatNames.IsGenerated(s.Name)) { corel.DeleteGenerated(id); n++; }
+        int n = 0, failed = 0;
+        var ids = Items(kind).SelectMany(i => i.Ids).ToHashSet();
+        foreach (var s in corel.ListGenerated())
+        {
+            bool sheet = JatNames.IsSheet(s.Name, kind.ToString());
+            if (!sheet && !ids.Contains(s.Id)) continue;
+            try { corel.DeleteGenerated(s.Id); if (!sheet) n++; }
+            catch (Exception ex) { failed++; Serilog.Log.Warning(ex, "Hasil lama {Name} tidak bisa dihapus", s.Name); }
+        }
+        if (failed > 0) report?.Warnings.Add($"{failed} objek hasil lama tidak bisa dihapus (mungkin layernya terkunci). Hapus manual agar tidak ikut tercetak.");
         Replace(kind, []);
         return n;
     }

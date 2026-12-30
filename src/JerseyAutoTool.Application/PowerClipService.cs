@@ -68,6 +68,7 @@ public sealed class PowerClipService(GeneratedRegistry registry)
         var outputs = new List<ClipOutput>();
         corel.Batch("JAT Auto PowerClip", () =>
         {
+            var existing = corel.ListGenerated().ToLookup(g => JatNames.SplitAngle(g.Name).Name);
             for (int i = 0; i < active.Count; i++)
             {
                 if (ct.IsCancellationRequested) { report.Warnings.Add("Dibatalkan pengguna; sisa pola tidak diproses"); break; }
@@ -75,7 +76,7 @@ public sealed class PowerClipService(GeneratedRegistry registry)
                 progress?.Report(new($"PowerClip {Name(m)}", i, active.Count));
                 try
                 {
-                    var o = ClipOne(corel, m, outputDx, outputDy);
+                    var o = ClipOne(corel, m, outputDx, outputDy, existing[ClipName(m)].Select(g => g.Id).ToList(), report);
                     outputs.Add(o);
                     report.Successes.Add($"{Name(m)}: artwork terpotong tepat pada kontur pola");
                 }
@@ -100,7 +101,7 @@ public sealed class PowerClipService(GeneratedRegistry registry)
         Kind = GeneratedKind.Clip, Unit = i + 1, Label = Name(o.Mapping), Ids = [o.OutputId], IsGroup = o.OutputId != o.ContainerId,
     }));
 
-    private static ClipOutput ClipOne(ICorelDraw corel, ClipMapping m, double dx, double dy)
+    private static ClipOutput ClipOne(ICorelDraw corel, ClipMapping m, double dx, double dy, List<int> previous, OperationReport report)
     {
         var pattern = corel.Read(m.PatternId)!;
         var source = FindContainer(pattern)!;
@@ -108,7 +109,6 @@ public sealed class PowerClipService(GeneratedRegistry registry)
         var path = ShapePath.Walk(pattern).First(x => x.Shape.Id == source.Id).Path;
         var before = m.ArtworkIds.Append(m.PatternId).ToDictionary(id => id, id => corel.Bounds(id)!.Value);
         string name = ClipName(m);
-        var previous = corel.ReadPage().Where(s => s.Name == name).Select(s => s.Id).ToList();
         var temp = new List<int>();
         try
         {
@@ -145,7 +145,11 @@ public sealed class PowerClipService(GeneratedRegistry registry)
 
             // Hasil lama pola yang sama diganti, jadi menjalankan ulang tidak menumpuk duplikat.
             corel.Rename(output, name);
-            foreach (int id in previous) corel.DeleteGenerated(id);
+            foreach (int id in previous)
+            {
+                try { corel.DeleteGenerated(id); }
+                catch (Exception ex) { Log.Warning(ex, "Hasil PowerClip lama #{Id} tidak bisa dihapus", id); report.Warnings.Add($"{Name(m)}: hasil lama tidak bisa dihapus, hapus manual"); }
+            }
             return new(m, output, container.Id);
         }
         catch

@@ -232,7 +232,7 @@ public class WorkflowTests
         var ids = job.ShapeIds.Values.SelectMany(x => x).ToList(); var pos = Snapshot(c, ids); int count = c.ReadPage().Count;
         Assert.True(svc.Apply(c, job, res, set, null).Ok);
         // Bukti independen: baca ulang kontur dari dokumen dan periksa tabrakan serta batas mesin.
-        var sheet = c.ReadPage().First(s => s.Name == JatNames.Sheet(1)).Bounds;
+        var sheet = c.ReadPage().First(s => s.Name == JatNames.Sheet("Jersey", 1)).Bounds;
         var placed = ids.Select(c.ReadOutline).ToList();
         for (int i = 0; i < placed.Count; i++)
         {

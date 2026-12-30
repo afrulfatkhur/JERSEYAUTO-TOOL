@@ -95,6 +95,7 @@ internal sealed class Card : Panel
         if (fill) { Dock = DockStyle.Fill; content.Dock = DockStyle.Fill; }
         else { AutoSize = true; AutoSizeMode = AutoSizeMode.GrowAndShrink; Dock = DockStyle.Top; content.Dock = DockStyle.Top; }
         Controls.Add(content);
+        Layout += (_, _) => { if (!fill && GetPreferredSize(new(Width, 0)).Height is var h && h != Height) Height = h; };
     }
     /// <summary>Tinggi mengikuti isi pada lebar yang tersedia, termasuk baris tombol yang terlipat.</summary>
     public override Size GetPreferredSize(Size proposed)
@@ -176,7 +177,12 @@ internal sealed class StackPanel : Panel
         for (Control? p = this; p != null; p = p.Parent) p.PerformLayout();
     }
     public override Size GetPreferredSize(Size proposed) { int w = proposed.Width is > 50 and < 30000 ? proposed.Width : Width; return new(w, Arrange(w, false)); }
-    protected override void OnLayout(LayoutEventArgs e) => Arrange(Width, true);
+    protected override void OnLayout(LayoutEventArgs e)
+    {
+        int need = Arrange(Width, true);
+        // Isi berubah tinggi (mis. teks bertambah satu baris): kartu pembungkus harus ikut menyesuaikan.
+        if (need != Height && Parent is Card or StackPanel) Parent.PerformLayout(this, "PreferredSize");
+    }
 }
 
 internal static class Num

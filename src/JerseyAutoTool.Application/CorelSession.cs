@@ -47,10 +47,10 @@ public sealed class CorelSession : IDisposable
         Status = s;
         StatusChanged?.Invoke(s);
         if (!s.HasDocument || _corel == null) return;
-        string key = $"{s.Simulated}|{s.DocumentPath}|{s.DocumentName}";
+        string key = $"{s.Simulated}|{s.DocumentPath}|{s.DocumentName}|{s.ActivePage}";
         if (key == _document) return;
         _document = key;
-        Log.Information("Dokumen aktif: {Document}", s.DocumentName);
+        Log.Information("Dokumen aktif: {Document}, halaman {Page}", s.DocumentName, s.ActivePage);
         DocumentChanged?.Invoke(_corel);
     }
 
@@ -59,6 +59,7 @@ public sealed class CorelSession : IDisposable
         _corel?.Disconnect();
         _corel = null;
         Set(CorelStatus.Disconnected);
+        _document = ""; // daftar objek dibaca ulang dari dokumen pada setiap koneksi baru
         var c = simulated ? _simulated() : _real();
         var s = c.Connect(progId);
         _corel = c;
