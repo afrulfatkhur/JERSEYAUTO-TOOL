@@ -1,0 +1,22 @@
+name: build
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build JerseyAutoTool.sln -c Release
+      - run: dotnet test JerseyAutoTool.sln -c Release --no-build
+      - run: dotnet publish src/JerseyAutoTool.App -c Release -r win-x64 --self-contained -o publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: JerseyAutoTool-win-x64
+          path: publish

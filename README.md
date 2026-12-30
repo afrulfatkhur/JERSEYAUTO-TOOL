@@ -1,27 +1,73 @@
 # JERSEY AUTO TOOL
 
-Unified Windows desktop application for jersey production workflows, built in C# and integrated with CorelDRAW.
+Satu aplikasi desktop Windows untuk produksi jersey: order Excel atau manual, Nopung Generator, Auto PowerClip, dan Auto Layout (nesting + rotasi), terhubung ke CorelDRAW.
 
-## Product scope
+![Auto Layout](docs/images/auto-layout.png)
 
-- CorelDRAW connection and document/object inspection.
-- Excel import and no-Excel manual quantity workflow.
-- Shared size catalog: S Anak, M Anak, L Anak, XL Anak, S, M, L, XL, 2XL, 3XL, 4XL, 5XL, 6XL, 7XL, 8XL.
-- Pattern mapping and automatic PowerClip for front, back, left sleeve, right sleeve, and optional collar.
-- Geometry-based free-space nesting with configurable rotation.
-- Unified Nopung Generator: name, number, name + number, object-only, double-name with shadow, and grouped name + number.
-- Neo-brutalist interface inspired by Gumroad: restrained, clean, high contrast, functional, never ornamental or cluttered.
+## Status verifikasi
 
-## Important implementation rules
+| Bagian | Status |
+|---|---|
+| Build Release dan test otomatis | Lulus |
+| UI dan alur lengkap dengan mode simulasi | Dijalankan |
+| Operasi COM di CorelDRAW asli (2024/2025/2026) | **Belum diverifikasi.** Jalankan **CorelDRAW → JALANKAN UJI** di komputer produksi, lalu ikuti [daftar periksa](docs/VERIFIKASI_CORELDRAW.md) |
 
-1. Use C# for all application code. Target a Visual Studio Community-compatible Windows desktop solution.
-2. Prefer .NET 10 Windows Forms unless repository-level compatibility constraints justify another C# desktop UI framework. Keep CorelDRAW integration behind an adapter.
-3. Do not claim a feature is complete until it builds, has tests where feasible, and its CorelDRAW behavior has been verified on a Windows machine with a supported CorelDRAW installation.
-4. Preserve production geometry and user documents. Never silently alter or delete source objects.
-5. Keep Excel optional. All production workflows must have a manual/no-Excel path.
-6. Do not use bounding-box-only placement as the final nesting algorithm for irregular garment pieces.
-7. See `docs/MASTER_IMPLEMENTATION_PROMPT.md` for the full implementation brief and acceptance criteria.
+Test otomatis memakai CorelDRAW tiruan. Itu bukan bukti PowerClip bekerja di CorelDRAW asli.
 
-## Repository status
+## Menjalankan
 
-This repository was initialized as an empty repository. The documents in this first commit define the implementation contract; they are not evidence that the complete desktop application has already been implemented.
+Prasyarat: Windows 10/11 64-bit, CorelDRAW 2024 atau lebih baru. Microsoft Excel tidak diperlukan.
+
+**Dari Visual Studio Community 2026** (workload *.NET desktop development*, .NET 10 SDK):
+
+1. `git clone https://github.com/afrulfatkhur/JERSEYAUTO-TOOL.git`
+2. Buka `JerseyAutoTool.sln`
+3. Jadikan `JerseyAutoTool.App` sebagai *Startup Project*, lalu tekan F5
+
+**Dari terminal:**
+
+```
+dotnet build JerseyAutoTool.sln -c Release
+dotnet test JerseyAutoTool.sln -c Release
+dotnet publish src/JerseyAutoTool.App -c Release -r win-x64 --self-contained -o publish
+```
+
+Hasil `publish/JerseyAutoTool.exe` bisa disalin sefolder ke komputer lain tanpa memasang .NET. Build Windows yang sama dibuat otomatis di tab **Actions** (artifact `JerseyAutoTool-win-x64`).
+
+## Alur kerja
+
+1. **CorelDRAW**: buka CorelDRAW dan dokumen, klik HUBUNGKAN. Pertama kali, klik JALANKAN UJI.
+2. **Excel / Orders**: impor XLSX/CSV atau pilih TANPA EXCEL. Contoh: `samples/contoh-order.xlsx`.
+3. **Template Manager**: pilih semua potongan pola di CorelDRAW, klik SET TEMPLATE. Setiap potongan memuat teks ukuran; label `NAMAD`, `NAMAB`, `00D`, `00B` akan diganti nama dan nomor.
+4. **Auto PowerClip** (bila perlu): deteksi, periksa, pratinjau, terapkan. Hasilnya bisa langsung dijadikan template jersey.
+5. **Auto Layout**: generate jersey, hitung layout, periksa pratinjau, terapkan.
+
+**Nopung Generator** punya enam mode dan bisa memakai Group template CorelDRAW (teks `NAMA` dan `00`, boleh dobel untuk bayangan).
+
+Tanpa CorelDRAW, alur bisa dicoba lewat **CorelDRAW → Mode simulasi**.
+
+## Pengaman
+
+- Artwork, pola, dan template asli tidak diubah; aplikasi bekerja pada salinan.
+- Aplikasi hanya bisa menghapus objek bernama `JAT|…`, yaitu buatannya sendiri.
+- Setiap operasi menjadi satu langkah Undo di CorelDRAW, dan PowerClip serta layout punya tombol rollback.
+- Hasil PowerClip dan posisi layout dibaca ulang; sukses hanya dilaporkan bila cocok.
+- Pola yang meragukan dilaporkan, tidak ditebak. Lengan tidak pernah dicerminkan tanpa centang pengguna.
+
+## Ukuran
+
+S Anak, M Anak, L Anak, XL Anak, S, M, L, XL, 2XL, 3XL, 4XL, 5XL, 6XL, 7XL, 8XL. `XXL` dibaca 2XL. Tulisan di luar katalog, misalnya `XXL Anak`, ditandai salah sampai Anda membuat alias di Size Manager.
+
+## Struktur
+
+| Proyek | Isi |
+|---|---|
+| `JerseyAutoTool.Core` | Model data, katalog ukuran, geometri, kontrak CorelDRAW |
+| `JerseyAutoTool.Nesting` | Mesin nesting No-Fit Polygon (Clipper2) |
+| `JerseyAutoTool.Application` | Order, generator, deteksi pola, PowerClip, template, layout |
+| `JerseyAutoTool.Infrastructure` | SQLite, Excel/CSV (ClosedXML), log (Serilog) |
+| `JerseyAutoTool.CorelDraw` | Adapter COM dan simulator |
+| `JerseyAutoTool.App` | Windows Forms |
+| `tests/JerseyAutoTool.Tests` | xUnit |
+
+Data lokal: `%LOCALAPPDATA%\JerseyAutoTool`. Detail teknis: [docs/ARSITEKTUR.md](docs/ARSITEKTUR.md). Spesifikasi awal: [docs/MASTER_IMPLEMENTATION_PROMPT.md](docs/MASTER_IMPLEMENTATION_PROMPT.md).

@@ -38,6 +38,8 @@ public sealed class LayoutService(GeneratedRegistry registry)
                 return hit.Outline.Translate(info.Bounds.Left - hit.Box.Left, info.Bounds.Bottom - hit.Box.Bottom);
             var o = corel.ReadOutline(id);
             if (o.Parts.Count == 0) { warnings.Add($"{info.Caption}: kontur tidak terbaca, memakai kotak objek"); o = Outline.FromBox(info.Bounds); }
+            // Teks/artwork di dalam pola digabung ke kontur luarnya; bila tidak, luasnya terhitung ganda.
+            else if (o.Parts.Count > 1) o = PolygonOps.Union([o]);
             if (key != null) cache[key] = (o, info.Bounds);
             return o;
         }

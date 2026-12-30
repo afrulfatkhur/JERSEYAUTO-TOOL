@@ -149,10 +149,10 @@ public sealed class CorelDrawCom : ICorelDraw
             catch (Exception ex) when (IsCom(ex)) { Log.Debug("Referensi objek {Id} kedaluwarsa: {Message}", id, ex.Message); }
             _shapes.Remove(id);
         }
-        dynamic? s = doc.ActivePage.Shapes.FindShape(StaticID: id);
-        if (s == null || (int)s.StaticID != id) return null;
-        _shapes[id] = (object)s!;
-        return s;
+        object? found = doc.ActivePage.Shapes.FindShape(StaticID: id);
+        if (found == null || (int)((dynamic)found).StaticID != id) return null;
+        _shapes[id] = found;
+        return found;
     }
 
     private dynamic Need(int id) => Find(id) ?? throw new CorelException($"Objek #{id} tidak ditemukan di halaman aktif.");
@@ -208,6 +208,11 @@ public sealed class CorelDrawCom : ICorelDraw
         int n = (int)range.Count;
         var list = new List<ShapeInfo>(n);
         for (int i = 1; i <= n; i++) list.Add(Info(range.Item(i), true));
+        // Sebagian file CDR memuat beberapa objek dengan StaticID sama; tanpa Id unik, objek yang salah bisa terambil.
+        var twin = list.SelectMany(x => x.SelfAndDescendants()).GroupBy(x => x.Id).FirstOrDefault(g => g.Count() > 1);
+        if (twin != null)
+            throw new CorelException($"Dokumen ini memuat {twin.Count()} objek dengan Id internal yang sama ({string.Join(", ", twin.Select(x => x.Caption).Take(4))}). "
+                + "Salin semua objek ke dokumen baru (Ctrl+A, Ctrl+C, Ctrl+N, Ctrl+V), lalu ulangi dari dokumen baru itu.");
         return list;
     }
 

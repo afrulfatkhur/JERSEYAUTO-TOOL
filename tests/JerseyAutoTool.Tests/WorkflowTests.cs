@@ -226,6 +226,9 @@ public class WorkflowTests
         var m = new MachineProfile { WidthMm = 1780, MaxHeightMm = 3000 };
         var res = new FreeSpaceNestingEngine().Nest(job.Items, m, set);
         Assert.Empty(res.Unplaced); Assert.Empty(LayoutValidator.Check(m, res.Placements));
+        // Luas tiap potongan = luas polanya saja; teks di dalam pola tidak dihitung ganda.
+        var src = scan.Templates.First(t => t.SizeId == "M").Pieces[1].Members[0].ShapeId;
+        Assert.Equal(c.ReadOutline(c.Descend(src, [1])).Area, job.Items.First(i => i.Label.Contains("Vicko") && i.Label.Contains("BELAKANG")).Outline.Area, 0);
         var ids = job.ShapeIds.Values.SelectMany(x => x).ToList(); var pos = Snapshot(c, ids); int count = c.ReadPage().Count;
         Assert.True(svc.Apply(c, job, res, set, null).Ok);
         // Bukti independen: baca ulang kontur dari dokumen dan periksa tabrakan serta batas mesin.
