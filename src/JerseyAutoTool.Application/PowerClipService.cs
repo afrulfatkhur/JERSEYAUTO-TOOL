@@ -106,7 +106,7 @@ public sealed class PowerClipService(GeneratedRegistry registry)
         var source = FindContainer(pattern)!;
         double sourceArea = corel.ReadOutline(source.Id).Area;
         var path = ShapePath.Walk(pattern).First(x => x.Shape.Id == source.Id).Path;
-        var before = m.ArtworkIds.Append(m.PatternId).ToDictionary(id => id, id => corel.Peek(id)!.Bounds);
+        var before = m.ArtworkIds.Append(m.PatternId).ToDictionary(id => id, id => corel.Bounds(id)!.Value);
         string name = ClipName(m);
         var previous = corel.ReadPage().Where(s => s.Name == name).Select(s => s.Id).ToList();
         var temp = new List<int>();
@@ -128,8 +128,8 @@ public sealed class PowerClipService(GeneratedRegistry registry)
             int art = staged[0];
             if (staged.Count > 1) { art = corel.Group(staged, JatNames.Temp); temp.Add(art); }
             if (m.Mirror) corel.MirrorHorizontal(art);
-            if (m.RotationDegrees != 0) corel.Rotate(art, m.RotationDegrees, corel.Peek(art)!.Bounds.Center);
-            var ab = corel.Peek(art)!.Bounds;
+            if (m.RotationDegrees != 0) corel.Rotate(art, m.RotationDegrees, corel.Bounds(art)!.Value.Center);
+            var ab = corel.Bounds(art)!.Value;
             var fit = Fit(ab.Width, ab.Height, container.Bounds, m);
             corel.Resize(art, fit.Width, fit.Height, fit.Center);
             corel.PowerClip(art, container.Id);

@@ -46,6 +46,10 @@ public interface ICorelDraw
     ShapeInfo? Read(int id);
     /// <summary>Data objek itu sendiri tanpa membaca isi Group.</summary>
     ShapeInfo? Peek(int id);
+    /// <summary>Hanya kotak objek; null bila sudah tidak ada. Jauh lebih murah daripada Peek.</summary>
+    Box? Bounds(int id);
+    /// <summary>Kotak gabungan objek level teratas halaman aktif selain yang dikecualikan; null bila tidak ada.</summary>
+    Box? PageBounds(IReadOnlySet<int> except);
     /// <summary>Id turunan menurut jalur indeks anak (mulai 1).</summary>
     int Descend(int id, IReadOnlyList<int> path);
     /// <summary>Kontur tertutup objek (rekursif untuk Group). Bitmap/objek tanpa kurva memakai kotaknya.</summary>

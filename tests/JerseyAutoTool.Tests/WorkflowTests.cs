@@ -270,6 +270,21 @@ public class WorkflowTests
         Assert.Contains("berubah", Assert.Throws<CorelException>(() => svc.Apply(c, job, r, set, null)).Message);
     }
 
+    [Fact] public void Apply_reads_each_object_only_twice_and_cancel_restores_positions()
+    {
+        var c = New(); var ids = Enumerable.Range(0, 30).Select(i => c.Add(ShapeKind.Curve, JatNames.Jersey(i + 1, 1, "x"), NestingTests.Rect(50, 40, i * 60))).ToList();
+        var reg = new GeneratedRegistry(); reg.Recover(c); var svc = new LayoutService(reg); var set = new LayoutSettings(); var m = NestingTests.Machine(300, 300, 5, 3);
+        var job = svc.Collect(c, LayoutSource.Jersey, set, null, default); var r = new FreeSpaceNestingEngine().Nest(job.Items, m, set);
+        var before = Snapshot(c, ids);
+        using var cts = new CancellationTokenSource();
+        Assert.ThrowsAny<OperationCanceledException>(() => svc.Apply(c, job, r, set, new SyncProgress(x => { if (x.Done == 10) cts.Cancel(); }), cts.Token));
+        Assert.Equal(30, c.ReadPage().Count);
+        Assert.All(ids, id => Assert.True(c.Bounds(id)!.Value.Near(job.Bounds[id], 1e-6)));
+        int start = c.ReadCount;
+        svc.Apply(c, job, r, set, null);
+        Assert.True(c.ReadCount - start <= 2 * ids.Count, $"{c.ReadCount - start} pembacaan");
+    }
+
     [Fact] public void Missing_template_blocks_production_and_scale_rule_is_explicit()
     {
         var c = Demo(); var all = TemplateScanner.Scan(c.ReadSelection().Where(s => s.Name.StartsWith("POLA")).ToList(), "", "doc").Templates;

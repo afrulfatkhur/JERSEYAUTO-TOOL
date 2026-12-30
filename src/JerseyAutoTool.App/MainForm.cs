@@ -138,9 +138,10 @@ internal sealed class MainForm : Form, IShell
         Log.Information("Mulai {Module}: {Action}", module, action);
         try
         {
+            var clock = System.Diagnostics.Stopwatch.StartNew();
             var r = await App.Corel.RunAsync(c => work(c, progress, ct));
             bool ok = r.Report?.Ok ?? true;
-            Log.Information("Selesai {Module}: {Action}, jumlah {Count}, sukses {Ok}. {Detail}", module, action, r.Count, ok, r.Detail);
+            Log.Information("Selesai {Module}: {Action}, jumlah {Count}, sukses {Ok}, {Seconds:0.0} detik. {Detail}", module, action, r.Count, ok, clock.Elapsed.TotalSeconds, r.Detail);
             if (r.Report != null) foreach (var f in r.Report.Failures) Log.Error("{Module}: {Failure}", module, f);
             if (r.Record) Record(module, action, r.Count, ok, r.Detail + (ok ? "" : " · " + string.Join("; ", r.Report!.Failures.Take(3))));
             End();

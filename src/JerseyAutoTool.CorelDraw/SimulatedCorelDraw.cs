@@ -48,7 +48,16 @@ public sealed class SimulatedCorelDraw : ICorelDraw
     public IReadOnlyList<ShapeInfo> ReadSelection() => Selection.Select(Find).Where(n => n != null).Select(n => Info(n!, true)).ToList();
     public IReadOnlyList<ShapeInfo> ReadPage(bool deep = false) => _page.Select(n => Info(n, deep)).ToList();
     public ShapeInfo? Read(int id) => Find(id) is { } n ? Info(n, true) : null;
-    public ShapeInfo? Peek(int id) => Find(id) is { } n ? Info(n, false) : null;
+    public ShapeInfo? Peek(int id) { ReadCount++; return Find(id) is { } n ? Info(n, false) : null; }
+
+    /// <summary>Jumlah pembacaan objek, untuk menjaga agar operasi besar tidak kembali boros panggilan COM.</summary>
+    public int ReadCount { get; private set; }
+    public Box? Bounds(int id) { ReadCount++; return Find(id)?.Bounds; }
+    public Box? PageBounds(IReadOnlySet<int> except)
+    {
+        var b = _page.Where(n => !except.Contains(n.Id)).Select(n => n.Bounds).ToList();
+        return b.Count == 0 ? null : Box.Of(b);
+    }
 
     public int Descend(int id, IReadOnlyList<int> path)
     {

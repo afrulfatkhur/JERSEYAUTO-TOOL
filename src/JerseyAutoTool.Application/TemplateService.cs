@@ -141,7 +141,7 @@ public sealed class JerseyGenerator(GeneratedRegistry registry)
                     for (int p = 0; p < r.Template.Pieces.Count; p++)
                     {
                         var item = BuildPiece(corel, u, r, p, text, upperCase, created, outlines, report);
-                        var b = corel.Peek(item.Ids[0])!.Bounds;
+                        var b = corel.Bounds(item.Ids[0])!.Value;
                         corel.Move(item.Ids[0], px - b.Left, y - b.Top);
                         px += b.Width + 30; rowH = Math.Max(rowH, b.Height);
                         items.Add(item);
@@ -168,7 +168,7 @@ public sealed class JerseyGenerator(GeneratedRegistry registry)
     {
         var piece = r.Template.Pieces[pieceIndex];
         string key = $"{r.Template.Design}|{r.Template.SizeId}|{pieceIndex}|{r.ScaleX}|{r.ScaleY}";
-        var center = corel.Peek(piece.Members[0].ShapeId)!.Bounds.Center;
+        var center = corel.Bounds(piece.Members[0].ShapeId)!.Value.Center;
         if (!outlines.TryGetValue(key, out var geo))
         {
             var o = corel.ReadOutline(piece.Members[0].ShapeId);
@@ -203,7 +203,7 @@ public sealed class JerseyGenerator(GeneratedRegistry registry)
                 continue;
             }
             corel.SetText(shape.Id, value);
-            var b = corel.Peek(shape.Id)!.Bounds;
+            var b = corel.Bounds(shape.Id)!.Value;
             var (w, h) = TextFit.Apply(b.Width, b.Height, rule.Fit, rule.MaxWidthMm, rule.MaxHeightMm);
             corel.Resize(shape.Id, w, h, shape.Bounds.Center);
             var c = shape.Bounds.Center;

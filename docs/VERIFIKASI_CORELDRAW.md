@@ -12,6 +12,7 @@ Isi satu kolom untuk tiap versi. Kerjakan pada salinan dokumen produksi.
 | 6 | Rollback PowerClip | Dokumen kembali seperti semula | | | |
 | 7 | Set template semua ukuran, generate order campuran | Nama dan nomor benar, `08` tetap `08`, jersey polos tanpa sisa label | | | |
 | 8 | Hitung dan terapkan layout | Tidak ada tumpang tindih; ukur gap dengan alat ukur Corel | | | |
+| 8a | Klik Batalkan saat layout sedang diterapkan | Semua objek kembali ke posisi semula | | | |
 | 9 | Batalkan layout, lalu Ctrl+Z untuk operasi lain | Posisi kembali; satu Undo per operasi | | | |
 | 10 | Enam mode Nopung Generator | Teks masih bisa diedit, Group benar | | | |
 | 11 | Tutup CorelDRAW saat aplikasi terhubung | Status menjadi terputus dan bisa dihubungkan lagi | | | |

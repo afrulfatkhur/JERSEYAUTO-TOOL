@@ -31,6 +31,8 @@ public sealed class CorelDrawCom : ICorelDraw
     private string _docKey = "";
     private int? _oldUnit;
     private int _batchDepth;
+    private object? _batchDoc;
+    private bool? _fastBounds;
 
     public bool IsSimulated => false;
 
@@ -111,6 +113,8 @@ public sealed class CorelDrawCom : ICorelDraw
     {
         get
         {
+            // Selama satu batch dokumennya tetap, jadi tidak ditanyakan ulang untuk setiap objek.
+            if (_batchDoc != null) return _batchDoc;
             dynamic d = App.ActiveDocument ?? throw new CorelException("Tidak ada dokumen aktif di CorelDRAW.");
             string key = DocKey(d);
             if (key != _docKey) { _shapes.Clear(); _docKey = key; _oldUnit = (int)d.Unit; }
@@ -124,7 +128,8 @@ public sealed class CorelDrawCom : ICorelDraw
     public CorelStatus GetStatus()
     {
         dynamic app = App;
-        string version = $"{app.Version}";
+        // CorelDRAW menuliskan "Version 25.x"; hanya angkanya yang dipakai.
+        string version = new string($"{app.Version}".SkipWhile(c => !char.IsDigit(c)).ToArray());
         dynamic? d = app.ActiveDocument;
         if (d == null) return new(true, false, version, "", "", 0, 0);
         dynamic doc = Doc;
@@ -157,7 +162,33 @@ public sealed class CorelDrawCom : ICorelDraw
 
     private dynamic Need(int id) => Find(id) ?? throw new CorelException($"Objek #{id} tidak ditemukan di halaman aktif.");
 
-    private static Box BoundsOf(dynamic s)
+    /// <summary>
+    /// Satu panggilan GetBoundingBox menggantikan empat properti; CorelDRAW menghitung ulang kotak Group besar pada tiap properti.
+    /// Pada pemakaian pertama hasilnya dicocokkan dengan cara lama; bila berbeda atau gagal, cara lama yang dipakai seterusnya.
+    /// </summary>
+    private Box BoundsOf(dynamic s)
+    {
+        if (_fastBounds == false) return SlowBounds(s);
+        try
+        {
+            double x = 0, y = 0, w = 0, h = 0;
+            s.GetBoundingBox(ref x, ref y, ref w, ref h, false);
+            var box = new Box(x, y, x + w, y + h);
+            if (_fastBounds == true) return box;
+            Box slow = SlowBounds(s);
+            _fastBounds = box.Near(slow, 0.001);
+            if (_fastBounds == false) Log.Information("GetBoundingBox berbeda dari properti objek, memakai cara lama");
+            return slow;
+        }
+        catch (Exception ex) when (IsCom(ex) && _fastBounds == null)
+        {
+            Log.Information("GetBoundingBox tidak tersedia, memakai cara lama: {Message}", ex.Message);
+            _fastBounds = false;
+            return SlowBounds(s);
+        }
+    }
+
+    private static Box SlowBounds(dynamic s)
     {
         double l = (double)s.LeftX, b = (double)s.BottomY;
         return new(l, b, l + (double)s.SizeWidth, b + (double)s.SizeHeight);
@@ -232,6 +263,23 @@ public sealed class CorelDrawCom : ICorelDraw
     public ShapeInfo? Read(int id) { dynamic? s = Find(id); return s == null ? null : (ShapeInfo)Info(s, true); }
     public ShapeInfo? Peek(int id) { dynamic? s = Find(id); return s == null ? null : (ShapeInfo)Info(s, false); }
 
+    public Box? Bounds(int id) { dynamic? s = Find(id); return s == null ? null : (Box)BoundsOf(s); }
+
+    public Box? PageBounds(IReadOnlySet<int> except)
+    {
+        dynamic shapes = Doc.ActivePage.Shapes;
+        int n = (int)shapes.Count;
+        Box? all = null;
+        for (int i = 1; i <= n; i++)
+        {
+            dynamic s = shapes.Item(i);
+            if (except.Contains((int)s.StaticID) || (int)s.Type == CdrGuideline) continue;
+            Box b = BoundsOf(s);
+            all = all is { } a ? a.Union(b) : b;
+        }
+        return all;
+    }
+
     public int Descend(int id, IReadOnlyList<int> path)
     {
         dynamic s = Need(id);
@@ -250,7 +298,7 @@ public sealed class CorelDrawCom : ICorelDraw
         return new(parts);
     }
 
-    private static void Collect(dynamic s, List<Pt[]> parts)
+    private void Collect(dynamic s, List<Pt[]> parts)
     {
         int type = (int)s.Type;
         if (type == 7)
@@ -480,21 +528,30 @@ public sealed class CorelDrawCom : ICorelDraw
     {
         if (_batchDepth > 0) { action(); return; }
         dynamic app = App, doc = Doc;
+        dynamic selection = app.ActiveSelectionRange;
+        bool hadSelection = (int)selection.Count > 0;
         doc.BeginCommandGroup(name);
         _batchDepth++;
+        _batchDoc = (object)doc;
         try
         {
             app.Optimization = true;
             app.EventsEnabled = false;
+            // Objek yang sedang terpilih membuat CorelDRAW memperbarui seleksi pada setiap perubahan.
+            Safely(() => doc.PreserveSelection = false);
+            Safely(() => doc.ClearSelection());
             action();
         }
         finally
         {
             // EndCommandGroup wajib dipanggil; bila tidak, daftar Undo CorelDRAW rusak.
             _batchDepth--;
+            _batchDoc = null;
+            Safely(() => doc.PreserveSelection = true);
             Safely(() => app.EventsEnabled = true);
             Safely(() => app.Optimization = false);
             Safely(() => doc.EndCommandGroup());
+            if (hadSelection) Safely(() => selection.CreateSelection());
             Safely(() => app.Refresh());
         }
 
@@ -537,7 +594,7 @@ public sealed class CorelDrawCom : ICorelDraw
         public static void Register() => CoRegisterMessageFilter(new MessageFilter(), out _);
         public static void Revoke() => CoRegisterMessageFilter(null, out _);
         public int HandleInComingCall(int callType, IntPtr caller, int tickCount, IntPtr info) => 0;
-        public int RetryRejectedCall(IntPtr callee, int tickCount, int rejectType) => rejectType == 2 && tickCount < 30000 ? 200 : -1;
+        public int RetryRejectedCall(IntPtr callee, int tickCount, int rejectType) => rejectType == 2 && tickCount < 30000 ? (tickCount < 1000 ? 1 : 200) : -1;
         public int MessagePending(IntPtr callee, int tickCount, int pendingType) => 2;
     }
 }

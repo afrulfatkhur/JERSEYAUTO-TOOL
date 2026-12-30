@@ -95,12 +95,12 @@ public sealed class LayoutService(GeneratedRegistry registry)
             }
         }
         var job = new LayoutJob { Source = source, Items = items, ShapeIds = ids };
-        foreach (int id in ids.Values.SelectMany(x => x)) job.Bounds[id] = corel.Peek(id)!.Bounds;
+        foreach (int id in ids.Values.SelectMany(x => x)) job.Bounds[id] = corel.Bounds(id)!.Value;
         job.Warnings.AddRange(warnings.Distinct());
         return job;
     }
 
-    public OperationReport Apply(ICorelDraw corel, LayoutJob job, NestResult result, LayoutSettings s, IProgress<WorkProgress>? progress)
+    public OperationReport Apply(ICorelDraw corel, LayoutJob job, NestResult result, LayoutSettings s, IProgress<WorkProgress>? progress, CancellationToken ct = default)
     {
         var bad = LayoutValidator.Check(result.Machine, result.Placements);
         if (bad.Count > 0) throw new CorelException("Layout belum valid:" + Environment.NewLine + string.Join(Environment.NewLine, bad.Take(10).Select(v => v.Message)));
@@ -109,11 +109,11 @@ public sealed class LayoutService(GeneratedRegistry registry)
         report.Warnings.AddRange(result.Unplaced.Select(u => $"{u.Item.Label}: tidak ditempatkan. {u.Reason}"));
         bool copies = job.Source == LayoutSource.Selection && s.WorkOnCopies;
         var used = result.Placements.SelectMany(p => job.ShapeIds[p.Item.Id]).ToHashSet();
-        foreach (int id in used) if (corel.Peek(id) == null) throw new CorelException("Sebagian objek sudah tidak ada. Hitung ulang layout.");
         // Objek yang sudah digeser sejak dihitung akan salah posisi, jadi ditolak.
         foreach (var p in result.Placements)
             foreach (int id in job.ShapeIds[p.Item.Id])
-                if (!corel.Peek(id)!.Bounds.Near(job.Bounds[id], 0.05))
+                if (corel.Bounds(id) is not { } now) throw new CorelException("Sebagian objek sudah tidak ada. Hitung ulang layout.");
+                else if (!now.Near(job.Bounds[id], 0.05))
                     throw new CorelException($"{p.Item.Label} sudah berubah sejak layout dihitung. Hitung ulang layout.");
 
         var m = result.Machine;
@@ -122,8 +122,7 @@ public sealed class LayoutService(GeneratedRegistry registry)
         {
             try
             {
-                var others = corel.ReadPage().Where(x => (copies || !used.Contains(x.Id)) && !_frames.Contains(x.Id)).Select(x => x.Bounds).ToList();
-                double ox = others.Count == 0 ? 0 : Box.Of(others).Right + s.SheetSpacingMm;
+                double ox = corel.PageBounds((copies ? _frames : used.Concat(_frames)).ToHashSet()) is { } others ? others.Right + s.SheetSpacingMm : 0;
                 if (s.DrawSheetFrame)
                     for (int n = 0; n < result.SheetCount; n++)
                     {
@@ -133,13 +132,14 @@ public sealed class LayoutService(GeneratedRegistry registry)
                 int done = 0;
                 foreach (var p in result.Placements)
                 {
+                    ct.ThrowIfCancellationRequested();
                     progress?.Report(new("Menerapkan ke CorelDRAW", done++, result.Placements.Count));
                     double dx = p.Dx + ox + p.Sheet * (m.WidthMm + s.SheetSpacingMm);
                     foreach (int source in job.ShapeIds[p.Item.Id])
                     {
                         int id = source;
                         if (copies) { id = corel.Duplicate(source); newCopies.Add(id); corel.Rename(id, JatNames.Copy(p.Item.Id, p.Item.Label)); }
-                        var before = corel.Peek(id)!.Bounds;
+                        var before = job.Bounds[source];
                         // Dicatat sebelum digerakkan supaya kegagalan di tengah jalan tetap bisa dikembalikan.
                         if (p.AngleDegrees != 0) corel.Rotate(id, p.AngleDegrees, p.Pivot);
                         moved.Add(new(id, p.AngleDegrees, p.Pivot, 0, 0));
@@ -148,7 +148,7 @@ public sealed class LayoutService(GeneratedRegistry registry)
                         if (p.AngleDegrees % 90 == 0)
                         {
                             var expect = Outline.FromBox(before).Rotate(p.AngleDegrees, p.Pivot).Translate(dx, p.Dy).Bounds;
-                            if (!corel.Peek(id)!.Bounds.Near(expect, 0.5)) throw new CorelException($"{p.Item.Label}: posisi di CorelDRAW tidak sesuai perhitungan");
+                            if (!corel.Bounds(id)!.Value.Near(expect, 0.5)) throw new CorelException($"{p.Item.Label}: posisi di CorelDRAW tidak sesuai perhitungan");
                         }
                     }
                 }
@@ -174,7 +174,7 @@ public sealed class LayoutService(GeneratedRegistry registry)
     {
         foreach (var x in Enumerable.Reverse(moved))
         {
-            if (corel.Peek(x.Id) == null) continue;
+            if (corel.Bounds(x.Id) == null) continue;
             if (x.Dx != 0 || x.Dy != 0) corel.Move(x.Id, -x.Dx, -x.Dy);
             if (x.Angle != 0) corel.Rotate(x.Id, -x.Angle, x.Pivot);
         }

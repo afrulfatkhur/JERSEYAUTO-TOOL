@@ -153,7 +153,7 @@ public sealed class NopungGenerator(GeneratedRegistry registry)
 
     private static void PlaceAt(ICorelDraw corel, IReadOnlyList<int> ids, Cursor cursor)
     {
-        var b = Box.Of(ids.Select(id => corel.Peek(id)!.Bounds));
+        var b = Box.Of(ids.Select(id => corel.Bounds(id)!.Value));
         var p = cursor.Next(b.Width, b.Height);
         foreach (int id in ids) corel.Move(id, p.X - b.Left, p.Y - b.Top);
     }
@@ -165,7 +165,7 @@ public sealed class NopungGenerator(GeneratedRegistry registry)
         {
             int id = corel.CreateText(e.Text, e.Style, JatNames.Nopung(plan.Index, NopungPlanner.PartName(e.Kind)));
             created.Add(id); ids.Add(id);
-            var b = corel.Peek(id)!.Bounds;
+            var b = corel.Bounds(id)!.Value;
             var (w, h) = NopungPlanner.SizeFor(e.Style, b.Width, b.Height);
             corel.Resize(id, w, h, NopungPlanner.CenterFor(e, w));
         }
@@ -222,7 +222,7 @@ public sealed class NopungGenerator(GeneratedRegistry registry)
             }
             if (value.Length == 0) return;
             // Satu faktor skala untuk semua layer pasangan agar bayangan tetap menempel.
-            var sizes = targets.Select(x => corel.Peek(x.Id)!.Bounds).ToList();
+            var sizes = targets.Select(x => corel.Bounds(x.Id)!.Value).ToList();
             double w = sizes.Max(b => b.Width), h = sizes.Max(b => b.Height);
             var (nw, nh) = TextFit.Apply(w, h, style.Fit, style.MaxWidthMm, style.MaxHeightMm);
             for (int i = 0; i < targets.Count; i++)

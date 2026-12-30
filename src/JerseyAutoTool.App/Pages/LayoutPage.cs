@@ -183,7 +183,7 @@ internal sealed class LayoutPage : PageBase
         if (_job is not { } job || _canvas.Result is not { } res) return;
         if (!Ui.Confirm($"Pindahkan {res.Placements.Count} objek ke {res.SheetCount} layout di CorelDRAW?" + (res.Unplaced.Count > 0 ? $"\n\n{res.Unplaced.Count} objek tidak muat dan tidak akan dipindahkan." : "") + "\n\nPosisi lama bisa dikembalikan dengan Batalkan layout terakhir.", ApplyAction)) return;
         var set = App.Settings.Layout;
-        if (await Shell.RunCorel("Auto Layout", ApplyAction, (c, p, _) => { var r = App.Layouts.Apply(c, job, res, set, p); return new(res.Placements.Count, $"{res.SheetCount} layout, pemakaian {res.UtilizationPercent:0.0}%", r); }))
+        if (await Shell.RunCorel("Auto Layout", ApplyAction, (c, p, ct) => { var r = App.Layouts.Apply(c, job, res, set, p, ct); return new(res.Placements.Count, $"{res.SheetCount} layout, pemakaian {res.UtilizationPercent:0.0}%", r); }))
             _apply.Enabled = false;
     }
 
